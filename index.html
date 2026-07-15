@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1">
+    <title>Hydro Rush</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(#0a2a4a, #0f4c8a);
+            color: white;
+            text-align: center;
+            overflow: hidden;
+            touch-action: none;
+            height: 100vh;
+        }
+        h1 {
+            margin: 8px 0 5px 0;
+            font-size: clamp(1.6rem, 5.5vw, 2.4rem);
+            text-shadow: 0 0 20px #00ffff;
+        }
+       
+        #game-container {
+            position: relative;
+            margin: 0 auto;
+            border: 5px solid #00ffff;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.6);
+            overflow: hidden;
+            width: 100%;
+            height: calc(100vh - 65px);
+            max-height: 85vh;
+        }
+
+        canvas { 
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        #score, #levelDisplay {
+            position: absolute;
+            top: 10px;
+            font-size: clamp(1rem, 3.5vw, 1.3rem);
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 5px 14px;
+            border-radius: 30px;
+            z-index: 10;
+        }
+        #score { left: 10px; color: #00ffcc; border: 2px solid #00ffcc; }
+        #levelDisplay { right: 10px; border: 2px solid #ffd700; }
+
+        #muteBtn, #hornBtn {
+            position: absolute;
+            top: 10px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            border: 2px solid #00ffff;
+            padding: 8px 14px;
+            border-radius: 50%;
+            font-size: 1.4rem;
+            cursor: pointer;
+            z-index: 15;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #muteBtn { right: 120px; }
+        #hornBtn { right: 65px; }
+
+        .controls {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 20;
+        }
+        .ctrl-btn {
+            width: 62px;
+            height: 62px;
+            font-size: 2rem;
+            background: linear-gradient(145deg, #1e90ff, #00bfff);
+            color: white;
+            border: 4px solid #ffffff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 15px rgba(0, 191, 255, 0.5);
+            user-select: none;
+        }
+        .ctrl-btn:active { transform: scale(0.85) translateY(3px); }
+
+        #brakeBtn { background: linear-gradient(145deg, #ff4757, #ff3838); }
+        #boostBtn { background: linear-gradient(145deg, #ffd700, #ffaa00); color: #000; font-size: 1.8rem; }
+
+        #gameOverScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(145deg, #1a0033, #000033);
+            padding: 20px 35px;
+            border-radius: 20px;
+            text-align: center;
+            border: 4px solid #ffd700;
+            box-shadow: 0 0 50px rgba(255, 215, 0, 0.8);
+            display: none;
+            z-index: 100;
+            width: 92%;
+            max-width: 360px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚤 Hydro Rush</h1>
+   
+    <div id="game-container">
+        <canvas id="gameCanvas" width="650" height="720"></canvas>
+        <div id="score">Distance: 0 m</div>
+        <div id="levelDisplay">Level 1</div>
+        <button id="muteBtn">🔊</button>
+        
+        <div class="controls">
+            <div class="ctrl-btn" id="leftBtn">⬅️</div>
+            <div class="ctrl-btn" id="brakeBtn">🛑</div>
+            <div class="ctrl-btn" id="boostBtn">⚡</div>
+            <div class="ctrl-btn" id="rightBtn">➡️</div>
+        </div>
+
+        <div id="gameOverScreen">
+            <h2 style="color:#ff3366; margin-bottom:10px;">💥 GAME OVER</h2>
+            <p id="finalDistance" style="font-size:1.7rem; margin:10px 0;"></p>
+            <p id="highScoreText" style="font-size:1.25rem; color:#ffd700; margin-bottom:18px;"></p>
+            <button onclick="startGame()" style="padding:11px 32px; font-size:1.05rem; background:#00ff88; color:#000; border:none; border-radius:50px; font-weight:bold; cursor:pointer;">
+                PLAY AGAIN
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let player = { x: 300, y: 520, width: 55, height: 85, angle: 0, color: '#e63946' };
+        let opponents = [];
+        let particles = [];
+        let distance = 0;
+        let gameOver = true;
+        let highScore = 0;
+        let baseSpeed = 4.8;
+        let keys = {};
+        let brakeActive = false;
+        let boostActive = false;
+        let currentLevel = 1;
+        let maxOpponents = 6;
+
+        // Audio
+        let audioContext;
+        let engineSound = null;
+        let isMuted = false;
+        let lastBoostTime = 0;
+        const muteBtn = document.getElementById('muteBtn');
+        const hornBtn = document.getElementById('hornBtn');
+
+        function initAudio() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            } catch(e) {}
+        }
+
+        function playEngineSound() {
+            if (!audioContext || isMuted || engineSound) return;
+            engineSound = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            const filter = audioContext.createBiquadFilter();
+            
+            engineSound.type = 'sawtooth';
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(900, audioContext.currentTime);
+            gainNode.gain.setValueAtTime(0.13, audioContext.currentTime);
+            
+            engineSound.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            engineSound.start();
+        }
+
+        function updateEngineSound() {
+            if (!engineSound || !audioContext || isMuted) return;
+            const difficulty = 1 + Math.min((distance / 14000) * 0.55, 2.4);
+            const boostFactor = (boostActive || keys[' ']) ? 1.65 : 1;
+            let targetFreq = 170 + difficulty * 95 * boostFactor;
+
+            if (brakeActive) targetFreq *= 0.45;
+            engineSound.frequency.setTargetAtTime(targetFreq, audioContext.currentTime, 0.06);
+        }
+
+        function playBoostSound() {
+            const now = Date.now();
+            if (!audioContext || isMuted || now - lastBoostTime < 600) return; // Prevent overlapping
+            lastBoostTime = now;
+
+            const boost = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            boost.type = 'sine';
+            boost.frequency.setValueAtTime(680, audioContext.currentTime);
+            gain.gain.setValueAtTime(0.32, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.65);
+            boost.connect(gain).connect(audioContext.destination);
+            boost.start();
+            boost.stop(audioContext.currentTime + 0.7);
+        }
+
+        function playCrashSound() {
+            if (!audioContext || isMuted) return;
+            const noise = audioContext.createBufferSource();
+            const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 1.1, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < buffer.length; i++) {
+                data[i] = (Math.random() * 2 - 1) * (i < buffer.length * 0.3 ? 1 : 0.6);
+            }
+            noise.buffer = buffer;
+            
+            const filter = audioContext.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(1400, audioContext.currentTime);
+            
+            const gain = audioContext.createGain();
+            gain.gain.setValueAtTime(1.1, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.2);
+            
+            noise.connect(filter).connect(gain).connect(audioContext.destination);
+            noise.start();
+
+            const boom = audioContext.createOscillator();
+            const bgain = audioContext.createGain();
+            boom.type = 'triangle';
+            boom.frequency.setValueAtTime(75, audioContext.currentTime);
+            bgain.gain.setValueAtTime(0.9, audioContext.currentTime);
+            bgain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.3);
+            boom.connect(bgain).connect(audioContext.destination);
+            boom.start();
+            boom.stop(audioContext.currentTime + 1.4);
+        }
+
+        function playHorn() {
+            if (!audioContext || isMuted) return;
+            const horn = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            horn.type = 'sawtooth';
+            horn.frequency.setValueAtTime(420, audioContext.currentTime);
+            gain.gain.setValueAtTime(0.45, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.9);
+            horn.connect(gain).connect(audioContext.destination);
+            horn.start();
+            horn.stop(audioContext.currentTime + 0.95);
+        }
+
+        function stopEngineSound() {
+            if (engineSound) {
+                engineSound.stop();
+                engineSound = null;
+            }
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            muteBtn.textContent = isMuted ? "🔇" : "🔊";
+            if (isMuted) stopEngineSound();
+        }
+
+        window.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if (e.key.toLowerCase() === 'b') brakeActive = true;
+            if (e.key.toLowerCase() === 'm') toggleMute();
+            if (e.key.toLowerCase() === 'h') playHorn();
+        });
+
+        window.addEventListener('keyup', e => {
+            keys[e.key] = false;
+            if (e.key.toLowerCase() === 'b') brakeActive = false;
+        });
+
+        function setupMobileControls() {
+            const leftBtn = document.getElementById('leftBtn');
+            const rightBtn = document.getElementById('rightBtn');
+            const brakeBtn = document.getElementById('brakeBtn');
+            const boostBtn = document.getElementById('boostBtn');
+
+            leftBtn.addEventListener('touchstart', e => {e.preventDefault(); keys['ArrowLeft'] = true;});
+            leftBtn.addEventListener('touchend', e => {e.preventDefault(); keys['ArrowLeft'] = false;});
+            rightBtn.addEventListener('touchstart', e => {e.preventDefault(); keys['ArrowRight'] = true;});
+            rightBtn.addEventListener('touchend', e => {e.preventDefault(); keys['ArrowRight'] = false;});
+            brakeBtn.addEventListener('touchstart', e => {e.preventDefault(); brakeActive = true;});
+            brakeBtn.addEventListener('touchend', e => {e.preventDefault(); brakeActive = false;});
+            boostBtn.addEventListener('touchstart', e => {e.preventDefault(); boostActive = true; playBoostSound();});
+            boostBtn.addEventListener('touchend', e => {e.preventDefault(); boostActive = false;});
+        }
+
+        function createOpponent() {
+            const minX = 55; const maxX = canvas.width - 115;
+            return { x: minX + Math.random() * (maxX - minX), y: -80 - Math.random() * 280, width: 52, height: 78, speed: 4.1 + Math.random() * 0.8, color: ['#00b4d8','#ffd60a','#9d4edd','#ff4d4d','#39ff14'][Math.floor(Math.random()*5)] };
+        }
+
+        function createOpponents() {
+            opponents = [];
+            maxOpponents = Math.min(5 + Math.floor(currentLevel / 1.8), 9);
+            for (let i = 0; i < maxOpponents; i++) opponents.push(createOpponent());
+        }
+
+        function createWake(x, y) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({x: x + Math.random() * 40 - 20, y: y + 70, vx: Math.random() * 3 - 1.5, vy: 3 + Math.random() * 3, life: 22, size: 6});
+            }
+        }
+
+        function drawBoat(x, y, angle = 0, color) {
+            ctx.save();
+            ctx.translate(x + 27.5, y + 40);
+            ctx.rotate(angle * Math.PI / 180);
+            ctx.translate(-27.5, -40);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(8, 78);
+            ctx.quadraticCurveTo(5, 22, 27.5, 6);
+            ctx.quadraticCurveTo(50, 22, 47, 78);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.fillRect(13, 48, 30, 8);
+            ctx.fillStyle = '#1a1a2e'; ctx.roundRect(18, 28, 19, 22, 5); ctx.fill();
+            ctx.fillStyle = '#a8d4ff'; ctx.fillRect(21, 32, 13, 13);
+            ctx.restore();
+        }
+
+        function drawRiver() {
+            ctx.fillStyle = '#1e7cff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = 'rgba(100, 200, 255, 0.25)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.lineWidth = 3.5;
+            for (let i = 0; i < 18; i++) {
+                let offset = (Date.now() / 18 + i * 42) % (canvas.height + 300) - 100;
+                ctx.beginPath();
+                ctx.moveTo(60, offset);
+                ctx.quadraticCurveTo(180, offset + 22, 320, offset - 12);
+                ctx.quadraticCurveTo(460, offset + 28, 590, offset);
+                ctx.stroke();
+            }
+        }
+
+        function checkCollision(a, b) {
+            return !(a.x + a.width - 15 < b.x || a.x > b.x + b.width - 15 || a.y + 25 < b.y || a.y + a.height - 35 > b.y + b.height);
+        }
+
+        function getDifficultyMultiplier() {
+            return 1 + Math.min((distance / 14000) * 0.55, 2.4);
+        }
+
+        function updateLevel() {
+            const newLevel = Math.floor(distance / 8500) + 1;
+            if (newLevel !== currentLevel) {
+                currentLevel = newLevel;
+                document.getElementById('levelDisplay').textContent = `Level ${currentLevel}`;
+                if (opponents.length < maxOpponents) {
+                    for (let i = opponents.length; i < maxOpponents; i++) opponents.push(createOpponent());
+                }
+            }
+        }
+
+        function update() {
+            if (gameOver) { stopEngineSound(); return; }
+
+            const difficulty = getDifficultyMultiplier();
+            let currentSpeed = baseSpeed * difficulty;
+            const brakeMultiplier = brakeActive ? 0.38 : 1.0;
+            const isBoosting = boostActive || keys[' '];
+            const playerBoost = isBoosting ? 2.85 : 1.0;
+            let moveSpeed = 7.8;
+
+            if (keys['ArrowLeft'] || keys['a'] || keys['A']) { player.x -= moveSpeed; player.angle = -17; }
+            if (keys['ArrowRight'] || keys['d'] || keys['D']) { player.x += moveSpeed; player.angle = 17; }
+            else player.angle *= 0.78;
+
+            player.x = Math.max(48, Math.min(canvas.width - 102, player.x));
+            distance += currentSpeed * 2.35 * playerBoost * brakeMultiplier;
+
+            if (!engineSound) playEngineSound();
+            updateEngineSound();
+
+            // Boost sound only when boost is pressed (not every frame)
+            if (isBoosting) playBoostSound();
+
+            for (let i = 0; i < opponents.length; i++) {
+                let opp = opponents[i];
+                opp.y += opp.speed * difficulty * brakeMultiplier * 0.94;
+                if (opp.y > canvas.height + 80) {
+                    const minX = 55; const maxX = canvas.width - 115;
+                    opp.x = minX + Math.random() * (maxX - minX);
+                    opp.y = -120 - Math.random() * 320;
+                    opp.speed = 4.1 + Math.random() * 0.8;
+                }
+            }
+
+            for (let opp of opponents) if (checkCollision(player, opp)) {
+                playCrashSound();
+                stopEngineSound();
+                return endGame();
+            }
+
+            if (Math.random() < 0.78) createWake(player.x, player.y);
+            document.getElementById('score').textContent = `Distance: ${Math.floor(distance)} m`;
+            updateLevel();
+        }
+
+        function endGame() {
+            gameOver = true;
+            if (distance > highScore) highScore = Math.floor(distance);
+            document.getElementById('finalDistance').textContent = `Distance: ${Math.floor(distance)} m`;
+            document.getElementById('highScoreText').textContent = `High Score: ${highScore} m`;
+            document.getElementById('gameOverScreen').style.display = 'block';
+            stopEngineSound();
+        }
+
+        function draw() {
+            drawRiver();
+            opponents.forEach(opp => drawBoat(opp.x, opp.y, 0, opp.color));
+            drawBoat(player.x, player.y, player.angle, player.color);
+
+            ctx.fillStyle = 'rgba(180,230,255,0.9)';
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.life--; p.vy += 0.3;
+                ctx.globalAlpha = p.life / 28;
+                ctx.fillRect(p.x, p.y, p.size, p.size * 0.6);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            player.x = 300; player.y = 520; player.angle = 0;
+            distance = 0; currentLevel = 1; particles = [];
+            gameOver = false;
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('levelDisplay').textContent = "Level 1";
+            createOpponents();
+            document.getElementById('score').textContent = "Distance: 0 m";
+            stopEngineSound();
+            lastBoostTime = 0;
+        }
+
+        muteBtn.addEventListener('click', toggleMute);
+        initAudio();
+        setupMobileControls();
+        startGame();
+        gameLoop();
+    </script>
+</body>
+</html>
