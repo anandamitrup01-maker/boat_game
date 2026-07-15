@@ -47,4 +47,4 @@ An exciting HTML5 endless hydro rush game built using **HTML, CSS, and JavaScrip
 
 - 🔗 Code: https://github.com/anandamitrup01-maker/boat_game/blob/main/index.html
 
-- 🌐 Live: 
+- 🌐 Live: https://anandamitrup01-maker.github.io/boat_game/
