@@ -1,6 +1,6 @@
-# 🚤 Infinite Boat Race
+# 🚤 Hydro Rush
 
-An exciting HTML5 endless boat racing game built using **HTML, CSS, and JavaScript**. Steer your boat through the river, avoid opponents, and travel as far as possible to achieve the highest score.
+An exciting HTML5 endless hydro rush game built using **HTML, CSS, and JavaScript**. Steer your boat through the river, avoid opponents, and travel as far as possible to achieve the highest score.
 
 ## 🎮 Features
 
